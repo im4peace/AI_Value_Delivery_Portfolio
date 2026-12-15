@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run portfolio check (case snapshot)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/portfolio_check.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "args": ["jira_export_2026-05-04.csv", "--today", "2026-05-04", "--golive", "golive.csv", "--out", "portfolio_check_output_2026-05-04.md"]
+    }
+  ]
+}
