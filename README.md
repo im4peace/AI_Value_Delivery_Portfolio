@@ -8,13 +8,49 @@ Each Monday an AI Value Delivery Owner needs to know which initiatives are at ri
 2. **A chase list**: one message per person, aimed at whoever is actually holding the work up.
 3. **A suggested RAG** per initiative, with the reason shown, for a human to review.
 
-It needs no Jira connection, no AI API and no pip packages. All data is **synthetic**. The tool does not send messages, change Jira or approve releases.
+It needs no Jira connection, no AI API and no pip packages. All data is **synthetic**.
 
-## Approach
+## Business problem
 
-- **Deterministic and explainable.** Every suggestion comes from a simple rule and shows its reason, so a reviewer can see why an initiative is RED.
-- **Delivery-risk signals.** It looks at go-live dates, dependencies between tickets and who owns what. Every chase item has a named person or is flagged as unowned.
-- **A human decides.** The script only proposes a RAG. The weekly prompt (`weekly_status_prompt.md`) lets the owner's own notes override it, and release decisions stay with people.
+Delivery status for a portfolio of AI initiatives lives in Jira, and the picture it gives is unreliable: tickets go stale, blockers sit in free-text comments, "Done" tickets are only partly done, and nobody is sure who to chase. Preparing the Monday chase and the Friday VP status by hand is slow, and it depends on who reads the board.
+
+## Solution approach
+
+Two clearly separate stages:
+
+| Stage | What it is | Who does it |
+|---|---|---|
+| **1. Portfolio check** (`portfolio_check.py`) | **Deterministic Python.** Fixed rules turn a Jira CSV into hygiene findings, a chase list and a suggested RAG. Same input, same output, every time. | The script |
+| **2. Weekly status** (`weekly_status_prompt.md`) | **AI-assisted, run manually.** A reusable prompt turns the stage-1 output plus the owner's own notes into a short status for the VP. | An approved AI tool, with the owner reviewing the result |
+
+Nothing in stage 1 uses AI. There is no autonomous agent: the script never calls an AI service, sends a message or changes Jira.
+
+## Governance controls
+
+- **Explainable:** every RAG and every finding shows its reason, so a reviewer can see why an initiative is RED.
+- **Human in charge:** the RAG is only a suggestion. In the weekly prompt the owner's notes override it, and the prompt forbids upgrading a RAG without a reason in the inputs.
+- **No guessing:** the prompt tells the AI to write "unknown – to check" instead of inventing facts, and to list contradictions for the owner to check by hand.
+- **Named accountability:** every chase item names a person, or is flagged as having no owner.
+- **Read-only and offline:** it reads a CSV export. It sends nothing, writes only a local report, and needs no credentials.
+- **Tested and reproducible:** a fixed snapshot date, 10 automated tests, and a saved sample report that the tests compare against.
+- **Synthetic data only:** no real bank or customer data.
+
+## Technical implementation
+
+- Python 3 standard library only (`csv`, `argparse`, `re`, `datetime`); no dependencies.
+- The script validates input (missing columns and bad dates stop the run with a plain message) and writes a Markdown report.
+- The checks: stale (over 7 days), overdue, no owner, duplicate, "Done" but partial (`320 of 410`) or sandbox-only, "To Do" but actually blocked.
+- Blocked work is detected from status, an optional `Blocked by` column, or strong wording in the comment. A ticket waiting on another open ticket is attached to its blocker's owner in the chase list.
+- RAG rules are listed under [How the rules work](#how-the-rules-work).
+
+## Practical value
+
+- Replaces a manual read of the board with a repeatable check, so the Monday chase starts from a consistent list.
+- Each person gets one message, aimed at the person who can actually remove the blocker.
+- Surfaces problems that a status column hides, such as a "Done" ticket that is only sandbox-tested.
+- Gives the Friday status a factual base that a person has reviewed, instead of a blank page.
+
+Benefits are qualitative: I have not measured time saved.
 
 ## How I built this
 
@@ -86,7 +122,8 @@ The thresholds are judgment calls and sit as constants at the top of `portfolio_
 ## Limits and next steps
 
 - Blocker detection from comment text is a heuristic. The optional `Blocked by` column makes it reliable; without it, validate blocker owners before sending any chase.
-- It reads one snapshot. There is no week-over-week trend yet, which the weekly prompt asks for.
+- It reads one CSV snapshot, not live Jira. There is no week-over-week trend yet, which the weekly prompt asks for.
+- The weekly status stage is a manual prompt, not automated, and its example is synthetic.
 - Next steps: read from the Jira API and its issue links, keep history for RAG movement, and run the tests in CI.
 
 ## Input format
